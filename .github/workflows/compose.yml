@@ -1,0 +1,32 @@
+name: Delivery integration test
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scenario:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Java modules
+        run: |
+          for m in gateway supplier orders delivery; do
+            mvn -B -ntp -f "$m/pom.xml" test
+          done
+      - name: Run Compose scenario
+        shell: pwsh
+        run: ./demo.ps1
+      - name: Troubleshooting
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 40
+      - name: Stop stack
+        if: always()
+        run: docker compose down

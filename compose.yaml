@@ -1,0 +1,105 @@
+name: fedin-lab08
+services:
+  supplier-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: supplier
+      POSTGRES_USER: supplier
+      POSTGRES_PASSWORD: ${SUPPLIER_PASS:-supplier_demo}
+    volumes:
+      - supplier-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supplier -d supplier"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  orders-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${ORDERS_PASS:-orders_demo}
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  delivery-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: delivery
+      POSTGRES_USER: delivery
+      POSTGRES_PASSWORD: ${DELIVERY_PASS:-delivery_demo}
+    volumes:
+      - delivery-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U delivery -d delivery"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+
+  broker:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASS:-rabbit_demo}
+    hostname: broker
+    volumes: [broker-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 8s
+      timeout: 6s
+      retries: 18
+  supplier:
+    build: ./supplier
+    environment:
+      DB_URL: jdbc:postgresql://supplier-db:5432/supplier
+      DB_USER: supplier
+      DB_PASS: ${SUPPLIER_PASS:-supplier_demo}
+    depends_on:
+      supplier-db: {condition: service_healthy}
+  orders:
+    build: ./orders
+    environment:
+      DB_URL: jdbc:postgresql://orders-db:5432/orders
+      DB_USER: orders
+      DB_PASS: ${ORDERS_PASS:-orders_demo}
+      BROKER_HOST: broker
+      BROKER_USER: lab
+      BROKER_PASS: ${BROKER_PASS:-rabbit_demo}
+      SUPPLIER_URL: http://supplier:8080
+    depends_on:
+      orders-db: {condition: service_healthy}
+      broker: {condition: service_healthy}
+      supplier: {condition: service_healthy}
+  delivery:
+    build: ./delivery
+    environment:
+      DB_URL: jdbc:postgresql://delivery-db:5432/delivery
+      DB_USER: delivery
+      DB_PASS: ${DELIVERY_PASS:-delivery_demo}
+      BROKER_HOST: broker
+      BROKER_USER: lab
+      BROKER_PASS: ${BROKER_PASS:-rabbit_demo}
+    depends_on:
+      delivery-db: {condition: service_healthy}
+      broker: {condition: service_healthy}
+  gateway:
+    build: ./gateway
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8508}:8080"
+    environment:
+      SUPPLIER_URL: http://supplier:8080
+      ORDERS_URL: http://orders:8080
+      DELIVERY_URL: http://delivery:8080
+    depends_on:
+      supplier: {condition: service_healthy}
+      delivery: {condition: service_healthy}
+      orders: {condition: service_healthy}
+volumes:
+  supplier-data:
+  orders-data:
+  delivery-data:
+  broker-data:
