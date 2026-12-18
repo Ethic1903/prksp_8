@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+.env
+evidence/
+course/
+*.log
